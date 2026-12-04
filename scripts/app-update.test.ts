@@ -3,6 +3,7 @@
  * Rodar com: bun run scripts/app-update.test.ts
  */
 import { createUpdateFlow, friendlyError, type NativeUpdater, type UpdatePhase } from "../src/lib/app-update/flow";
+import { copyText } from "../src/lib/app-update/copy-link";
 import { decideUpdate, formatSize, isTrustedApkUrl, isValidRelease, parseBuild, shouldShow, SNOOZE_MS, type ReleaseInfo } from "../src/lib/app-update/logic";
 
 const results: string[] = [];
@@ -115,6 +116,44 @@ async function run(updater: NativeUpdater | null) {
   check("falha ao abrir o instalador: erro claro", r.phases[r.phases.length - 1], { kind: "error", message: "Não foi possível abrir o instalador." });
 }
 check("erro estranho vira texto geral", [friendlyError(new Error("java.lang.NullPointerException")), friendlyError(undefined)], ["Não foi possível atualizar agora. Tente de novo.", "Não foi possível atualizar agora. Tente de novo."]);
+
+// ---- copiar o link (APK antigo: o botão de baixar pode não abrir nada) -------------------------
+{
+  const got: string[] = [];
+  const ok = await copyText(REL.url, { clipboardWrite: async (t) => void got.push(t) });
+  check("copiar: usa a área de transferência e devolve true", [ok, got], [true, [REL.url]]);
+}
+{
+  const legacy: string[] = [];
+  const ok = await copyText(REL.url, {
+    clipboardWrite: async () => {
+      throw new Error("NotAllowedError");
+    },
+    legacyCopy: (t) => (legacy.push(t), true),
+  });
+  check("copiar: se a área de transferência recusa, cai no plano B", [ok, legacy], [true, [REL.url]]);
+}
+check("copiar: sem a área de transferência, usa só o plano B", await copyText("x", { legacyCopy: () => true }), true);
+check("copiar: plano B que falha devolve false", await copyText("x", { legacyCopy: () => false }), false);
+check(
+  "copiar: plano B que estoura erro devolve false (não derruba a tela)",
+  await copyText("x", {
+    legacyCopy: () => {
+      throw new Error("boom");
+    },
+  }),
+  false,
+);
+check("copiar: nada pra usar devolve false", await copyText("x", {}), false);
+{
+  let called = false;
+  const ok = await copyText("", {
+    clipboardWrite: async () => {
+      called = true;
+    },
+  });
+  check("copiar: texto vazio devolve false e não chama nada", [ok, called], [false, false]);
+}
 
 console.log(results.join("\n"));
 const failed = results.filter((r) => r.startsWith("FAIL")).length;

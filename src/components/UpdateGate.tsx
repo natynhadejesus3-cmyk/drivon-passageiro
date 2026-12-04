@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useAppUpdate } from "@/lib/app-update/use-app-update";
 import { formatSize, type AppId } from "@/lib/app-update/logic";
+import { browserCopyDeps, copyText } from "@/lib/app-update/copy-link";
 
 /**
  * Aviso de "Nova versão" do APK. Igual nos dois apps (no motorista: src/components/UpdateGate.tsx).
@@ -12,6 +13,11 @@ import { formatSize, type AppId } from "@/lib/app-update/logic";
 export function UpdateGate({ app, manifestUrl, appName }: { app: AppId; manifestUrl: string; appName: string }) {
   const u = useAppUpdate(app, manifestUrl);
   const [showNotes, setShowNotes] = useState(false);
+  const [copied, setCopied] = useState<boolean | null>(null);
+
+  const copyLink = async (url: string) => {
+    setCopied(await copyText(url, browserCopyDeps()));
+  };
 
   if (!u.visible || !u.release || u.phase.kind === "unsupported") return null;
   const { release, phase } = u;
@@ -95,11 +101,27 @@ export function UpdateGate({ app, manifestUrl, appName }: { app: AppId; manifest
         {phase.kind === "opened-browser" && (
           <>
             <p className="text-xs text-muted-foreground">
-              O download começou no navegador do celular. Quando terminar, toque no arquivo baixado e em <b>Instalar</b>. Se o Android perguntar,
+              Se o download começou no navegador do celular, toque no arquivo baixado e em <b>Instalar</b>. Se o Android perguntar,
               permita instalar desta fonte. Se aparecer “App não instalado”, desinstale o {appName} e instale de novo.
             </p>
+            <p className="mt-2 text-xs font-semibold">Não abriu nada? Copie o link abaixo, cole no Chrome e baixe por lá.</p>
+            <input
+              readOnly
+              value={release.url}
+              aria-label="Link para baixar a nova versão"
+              onFocus={(e) => e.currentTarget.select()}
+              className="mt-1.5 w-full rounded-lg border border-[color:var(--color-hairline)] bg-background px-2.5 py-2 text-[11px]"
+            />
+            <button type="button" onClick={() => void copyLink(release.url)} className="mt-2 w-full rounded-xl bg-primary px-4 py-2.5 text-sm font-bold text-primary-foreground">
+              Copiar link
+            </button>
+            {copied !== null && (
+              <p role="status" className={`mt-1.5 text-xs font-semibold ${copied ? "text-muted-foreground" : "text-destructive"}`}>
+                {copied ? "Link copiado! Abra o Chrome e cole na barra de endereço." : "Não deu para copiar. Toque no link acima, segure e escolha Copiar."}
+              </p>
+            )}
             <button type="button" onClick={() => void u.start()} className="mt-2 w-full rounded-xl border border-[color:var(--color-hairline)] px-4 py-2.5 text-sm font-bold">
-              Baixar de novo
+              Tentar abrir de novo
             </button>
           </>
         )}
