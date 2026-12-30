@@ -77,3 +77,64 @@ export function liveText(o: {
   if (o.minutes === null) return { title: `${o.name} está a caminho`, detail: far };
   return { title: `Chega em uns ${Math.max(1, Math.round(o.minutes))} min`, detail: far };
 }
+
+/**
+ * Câmera inclinada que mostra todos os pontos o mais perto possível. O enquadramento pronto do MapLibre faz a conta
+ * como se o mapa fosse visto de cima: na vista em 3D o que está mais perto da câmera escapava pelos lados.
+ * `pad` = beirada livre em pixels; o norte fica para cima.
+ */
+export function frameCamera(
+  points: Point[],
+  size: { width: number; height: number },
+  pad: { top: number; bottom: number; left: number; right: number },
+  pitchDeg: number,
+  maxZoom: number,
+): { center: Point; zoom: number } {
+  const rad = (deg: number) => (deg * Math.PI) / 180;
+  // Mercator de 0 a 1 (x para leste, y para o sul)
+  const world = points.map((p) => ({ x: (p.lng + 180) / 360, y: (1 - Math.asinh(Math.tan(rad(p.lat))) / Math.PI) / 2 }));
+  const sin = Math.sin(rad(pitchDeg));
+  const cos = Math.cos(rad(pitchDeg));
+  const eye = size.height * 1.5; // distância da câmera ao centro no MapLibre (abertura de 36,87°)
+  const mid = (v: number[]) => (Math.min(...v) + Math.max(...v)) / 2;
+  const half = (v: number[]) => (Math.max(...v) - Math.min(...v)) / 2;
+
+  const tryZoom = (zoom: number) => {
+    const k = 512 * 2 ** zoom;
+    const c = { x: mid(world.map((p) => p.x)), y: mid(world.map((p) => p.y)) };
+    let fits = false;
+    for (let i = 0; i < 15; i++) {
+      let behind = false; // perto demais: o ponto ficou atrás da câmera
+      const seen = world.map((p) => {
+        const north = (c.y - p.y) * k;
+        const depth = eye + north * sin;
+        if (depth < eye * 0.2) behind = true;
+        const far = eye / Math.max(eye * 0.2, depth);
+        return { x: (p.x - c.x) * k * far, y: -north * cos * far };
+      });
+      const xs = seen.map((p) => p.x);
+      const ys = seen.map((p) => p.y);
+      const offX = mid(xs) - (pad.left - pad.right) / 2;
+      const offY = mid(ys) - (pad.top - pad.bottom) / 2;
+      c.x += offX / k;
+      c.y += offY / k / cos;
+      const centered = Math.abs(offX) < 1 && Math.abs(offY) < 1;
+      fits = centered && !behind && half(xs) * 2 <= size.width - pad.left - pad.right && half(ys) * 2 <= size.height - pad.top - pad.bottom;
+    }
+    return { c, fits };
+  };
+
+  let zoom = maxZoom;
+  if (!tryZoom(maxZoom).fits) {
+    let far = 1;
+    let near = maxZoom;
+    for (let i = 0; i < 20; i++) {
+      zoom = (far + near) / 2;
+      if (tryZoom(zoom).fits) far = zoom;
+      else near = zoom;
+    }
+    zoom = far;
+  }
+  const { c } = tryZoom(zoom);
+  return { center: { lat: (Math.atan(Math.sinh(Math.PI * (1 - 2 * c.y))) * 180) / Math.PI, lng: c.x * 360 - 180 }, zoom };
+}

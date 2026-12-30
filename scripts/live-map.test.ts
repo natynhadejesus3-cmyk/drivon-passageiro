@@ -2,7 +2,7 @@
  * Contas e textos do mapa do motorista chegando.
  * Rodar com: bun run scripts/live-map.test.ts
  */
-import { bearing, distanceLabel, distanceM, liveText, restOfRoute } from "../src/lib/live-map";
+import { bearing, distanceLabel, distanceM, frameCamera, liveText, restOfRoute, type Point } from "../src/lib/live-map";
 
 const results: string[] = [];
 function check(name: string, actual: unknown, expected: unknown) {
@@ -51,6 +51,34 @@ check("pertinho", liveText({ ...base, remainingM: 140 }).title, "Ana está chega
 check("saiu mas o GPS ainda não achou", liveText({ ...base, secondsAgo: null }).detail, "Procurando o sinal do GPS…");
 check("60 s ainda vale; depois avisa que está sem sinal", [liveText({ ...base, secondsAgo: 60 }).title, liveText({ ...base, secondsAgo: 130 })], ["Chega em uns 4 min", { title: "Sem sinal do motorista", detail: "Última posição há 2 min. O mapa volta sozinho quando o sinal voltar." }]);
 check("chegou vale mais que tudo", liveText({ ...base, arrived: true, secondsAgo: 900 }).title, "Seu motorista chegou!");
+
+// Câmera inclinada: refaz a conta da perspectiva por fora e confere que ninguém escapa da tela.
+{
+  const size = { width: 390, height: 760 };
+  const pad = { top: 100, bottom: 70, left: 55, right: 55 };
+  const onScreen = (p: Point, cam: { center: Point; zoom: number }) => {
+    const y = (lat: number) => Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360));
+    const k = (512 * 2 ** cam.zoom) / (2 * Math.PI);
+    const east = ((p.lng - cam.center.lng) * Math.PI * k) / 180;
+    const north = (y(p.lat) - y(cam.center.lat)) * k;
+    const t = (55 * Math.PI) / 180;
+    const f = (1.5 * size.height) / (1.5 * size.height + north * Math.sin(t));
+    return { x: size.width / 2 + east * f, y: size.height / 2 - north * Math.cos(t) * f };
+  };
+  const cam = (pts: Point[]) => frameCamera(pts, size, pad, 55, 17.5);
+  const inside = (pts: Point[]) =>
+    pts.every((p) => {
+      const s = onScreen(p, cam(pts));
+      return s.x >= 54 && s.x <= 336 && s.y >= 99 && s.y <= 691;
+    });
+  const go = (e: number, n: number) => ({ lat: O.lat + n / 111320, lng: O.lng + e / 108084 });
+  const dirs = [[1, 0], [0, 1], [-1, 0], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]];
+  check("câmera 3D: motorista sempre na tela, de qualquer lado e distância", [40, 300, 2000, 15000, 200000].flatMap((d) => dirs.map(([e, n]) => inside([O, go(e * d, n * d)]))).every(Boolean), true);
+  check("câmera 3D: com você e o embarque também", inside([O, go(-90, -120), go(900, 1300)]), true);
+  const zooms = [4000, 2000, 1000, 400, 200].map((d) => cam([O, go(d, d / 2)]).zoom);
+  check("câmera 3D: chega mais perto a cada metro que ele anda", zooms.every((z, i) => !i || z > zooms[i - 1] + 0.5), true);
+  check("câmera 3D: não passa do zoom máximo", cam([O, O]).zoom, 17.5);
+}
 
 console.log(results.join("\n"));
 const failed = results.filter((r) => r.startsWith("FAIL")).length;
