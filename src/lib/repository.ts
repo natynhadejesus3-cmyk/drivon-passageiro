@@ -4,6 +4,7 @@ import type {
   ChatMessage,
   DriverPassengerLink,
   DriverPublicProfile,
+  LiveDriver,
   PairWithDriverResult,
   PassengerProfile,
 } from "@/integrations/supabase/types";
@@ -197,14 +198,18 @@ export async function markRead(messageId: string): Promise<void> {
   if (error) throw error;
 }
 
-/**
- * Quantas mensagens do motorista estão sem ler em cada conversa (mapa linkId -> quantidade), contando
- * só as que vieram DEPOIS da última resposta do passageiro (respondeu, o aviso some). Só das conversas
- * em que EU sou o passageiro (a mesma conta pode ser motorista em outras, ver myUserId).
- */
-export async function getUnreadByLink(): Promise<Record<string, number>> {
+export type InboxState = {
+  /** linkId -> mensagens do motorista sem ler, só as que vieram DEPOIS da última resposta do passageiro. */
+  unread: Record<string, number>;
+  /** linkId -> hora da última mensagem (de qualquer lado); a lista de motoristas se ordena por ela. */
+  lastAt: Record<string, string>;
+};
+
+/** Só das conversas em que EU sou o passageiro (a mesma conta pode ser motorista em outras, ver myUserId). */
+export async function getInboxState(): Promise<InboxState> {
+  const out: InboxState = { unread: {}, lastAt: {} };
   const ids = await myLinkIds();
-  if (ids.length === 0) return {};
+  if (ids.length === 0) return out;
   const { data, error } = await supabase
     .from("chat_messages")
     .select("link_id, sender_role, read_at, created_at")
@@ -217,11 +222,11 @@ export async function getUnreadByLink(): Promise<Record<string, number>> {
     const list = byLink.get(m.link_id as string) ?? [];
     list.push({ sender_role: m.sender_role as string, read_at: (m.read_at as string | null) ?? null });
     byLink.set(m.link_id as string, list);
+    out.lastAt[m.link_id as string] ??= m.created_at as string; // vem da mais nova pra mais antiga
   }
-  const out: Record<string, number> = {};
   for (const [linkId, list] of byLink) {
     const n = countUnreadAfterMyLast(list, "passenger");
-    if (n > 0) out[linkId] = n;
+    if (n > 0) out.unread[linkId] = n;
   }
   return out;
 }
@@ -268,6 +273,13 @@ export async function getRideRequests(): Promise<ChatMessage[]> {
     .eq("is_ride_request", true)
     .order("created_at", { ascending: false })
     .limit(300);
+  if (error) throw error;
+  return data ?? [];
+}
+
+/** Motoristas que estão vindo me buscar agora, com a última posição de cada um (normalmente nenhum ou um). */
+export async function getLiveDrivers(): Promise<LiveDriver[]> {
+  const { data, error } = await supabase.rpc("my_live_drivers");
   if (error) throw error;
   return data ?? [];
 }

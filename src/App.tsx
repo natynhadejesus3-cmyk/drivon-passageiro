@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { Capacitor } from "@capacitor/core";
 import { Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { AppShell } from "./components/AppShell";
@@ -22,11 +22,14 @@ import { Pair } from "./pages/Pair";
 import { Profile } from "./pages/Profile";
 import { ResetPassword } from "./pages/ResetPassword";
 
+// O mapa (Leaflet) só é baixado quando a pessoa abre.
+const DriverMap = lazy(() => import("./pages/DriverMap").then((m) => ({ default: m.DriverMap })));
+
 function AppRoutes() {
   const location = useLocation();
   const navigate = useNavigate();
   const { session, loading, recovery, finishRecovery } = useAuth();
-  const hideNav = location.pathname.startsWith("/chat/") || location.pathname.startsWith("/motorista/") ||location.pathname === "/pair" || location.pathname === "/excluir-conta";
+  const hideNav = location.pathname.startsWith("/chat/") || location.pathname.startsWith("/motorista/") || location.pathname.startsWith("/mapa/") || location.pathname === "/pair" || location.pathname === "/excluir-conta";
 
   // Convite que chegou pelo link do QR (câmera do celular). No navegador mostra primeiro a
   // página de convite (baixar / abrir no app / continuar); dentro do app instalado vai
@@ -100,6 +103,14 @@ function AppRoutes() {
           <Route path="/pair" element={<Pair />} />
           <Route path="/chat/:linkId" element={<Chat />} />
           <Route path="/motorista/:linkId" element={<DriverProfile />} />
+          <Route
+            path="/mapa/:linkId"
+            element={
+              <Suspense fallback={null}>
+                <DriverMap />
+              </Suspense>
+            }
+          />
           <Route path="/profile" element={<Profile />} />
           <Route path="/excluir-conta" element={<DeleteAccount />} />
         </Routes>

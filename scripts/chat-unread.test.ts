@@ -2,7 +2,7 @@
  * Validação do "mensagem não lida" e do som de mensagem nova.
  * Rodar com: bun run scripts/chat-unread.test.ts
  */
-import { countUnreadAfterMyLast, detectIncoming, unreadLabel } from "../src/lib/chat-unread";
+import { byLastActivity, countUnreadAfterMyLast, detectIncoming, unreadLabel } from "../src/lib/chat-unread";
 
 const results: string[] = [];
 function check(name: string, actual: unknown, expected: unknown) {
@@ -47,6 +47,30 @@ check("texto: singular e plural", [unreadLabel(0), unreadLabel(1), unreadLabel(2
   const passenger = detectIncoming(new Set(["a"]), [msg("a", "passenger"), msg("b", "driver")], "passenger", true);
   check("no app do passageiro, mensagem do motorista toca", passenger.play, true);
 }
+
+check(
+  "lista: quem mandou mensagem por último fica no topo, mesmo conectado há mais tempo",
+  byLastActivity(
+    [
+      { id: "novo-sem-conversa", created_at: "2026-12-20T10:00:00Z", at: null },
+      { id: "antigo-que-escreveu-agora", created_at: "2026-09-01T10:00:00Z", at: "2026-12-29T12:00:00+00:00" },
+      { id: "escreveu-ontem", created_at: "2026-12-01T10:00:00Z", at: "2026-12-28T12:00:00+00:00" },
+    ],
+    (l) => l.at,
+  ).map((l) => l.id),
+  ["antigo-que-escreveu-agora", "escreveu-ontem", "novo-sem-conversa"],
+);
+check(
+  "lista: quem acabou de se conectar, sem mensagem, fica acima de conversa antiga",
+  byLastActivity(
+    [
+      { id: "conversa-antiga", created_at: "2026-09-01T10:00:00Z", at: "2026-10-01T10:00:00Z" },
+      { id: "acabou-de-conectar", created_at: "2026-12-29T10:00:00Z", at: undefined },
+    ],
+    (l) => l.at,
+  ).map((l) => l.id),
+  ["acabou-de-conectar", "conversa-antiga"],
+);
 
 console.log(results.join("\n"));
 const failed = results.filter((r) => r.startsWith("FAIL")).length;

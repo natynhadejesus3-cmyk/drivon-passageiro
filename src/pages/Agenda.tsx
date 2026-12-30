@@ -1,10 +1,10 @@
-import { Bell, CalendarClock, ChevronDown, History } from "lucide-react";
+import { Bell, CalendarClock, ChevronDown, History, Navigation } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { ScreenHeader } from "../components/AppShell";
 import { CancelRideControl } from "../components/CancelRideControl";
 import { HISTORY_LABEL, HISTORY_LIMIT, historyStatus, rideTime, splitAgenda } from "@/lib/agenda";
-import { useRideRequests, useLinks } from "@/lib/hooks";
+import { useLinks, useLiveDrivers, useRideRequests } from "@/lib/hooks";
 import { getCachedDriverName } from "@/lib/repository";
 import type { ChatMessage } from "@/integrations/supabase/types";
 
@@ -70,6 +70,7 @@ export function AgendaRideCard({
   now,
   isPast,
   cancelledBy,
+  live = false,
   onChanged,
 }: {
   messageId: string;
@@ -83,6 +84,8 @@ export function AgendaRideCard({
   isPast: boolean;
   /** Quem cancelou (corrida cancelada), ou null/undefined se segue de pé. */
   cancelledBy?: "driver" | "passenger" | null;
+  /** O motorista desta corrida está vindo agora: dá pra ver no mapa. */
+  live?: boolean;
   /** Depois de cancelar: a lista busca de novo. */
   onChanged: () => void;
 }) {
@@ -134,6 +137,15 @@ export function AgendaRideCard({
           </p>
         )}
       </Link>
+
+      {live && (
+        <Link
+          to={`/mapa/${linkId}`}
+          className="btn-primary mt-3 flex w-full items-center justify-center gap-2 text-sm"
+        >
+          <Navigation size={16} /> Ver motorista no mapa
+        </Link>
+      )}
 
       {/* Só dá pra cancelar corrida que ainda não passou do horário (a que já saiu se resolve com o motorista). */}
       {!cancelled && !isPast && (
@@ -202,6 +214,7 @@ export function AgendaHistory({ items, nameFor }: { items: ChatMessage[]; nameFo
 export function Agenda() {
   const { links } = useLinks();
   const { rides, refetch } = useRideRequests();
+  const { drivers: liveDrivers } = useLiveDrivers(15_000);
   const [now, setNow] = useState(() => Date.now());
   const driverIdByLink = new Map(links.map((l) => [l.id, l.driver_id]));
   const nameFor = (linkId: string) => {
@@ -237,6 +250,7 @@ export function Agenda() {
         now={now}
         isPast={isPast}
         cancelledBy={ride.cancelled_at ? (ride.cancelled_by ?? "driver") : null}
+        live={liveDrivers.some((d) => d.message_id === ride.id)}
         onChanged={refetch}
       />
     );

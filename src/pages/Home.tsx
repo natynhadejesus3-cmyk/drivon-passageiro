@@ -4,14 +4,15 @@ import { Link } from "react-router-dom";
 import { ScreenHeader } from "../components/AppShell";
 import { DriverAvatar } from "../components/DriverAvatar";
 import { formatLastSeen } from "@/lib/format";
-import { useDriverProfile, useLinks, useUnreadByLink } from "@/lib/hooks";
-import { unreadLabel } from "@/lib/chat-unread";
+import { useDriverProfile, useInbox, useLinks } from "@/lib/hooks";
+import { byLastActivity, unreadLabel } from "@/lib/chat-unread";
 import { getCachedDriverName, unlinkDriver } from "@/lib/repository";
 import type { DriverPassengerLink } from "@/integrations/supabase/types";
 
 export function Home() {
   const { links, loading, refetch } = useLinks();
-  const unread = useUnreadByLink();
+  const inbox = useInbox();
+  const sorted = byLastActivity(links, (l) => inbox.lastAt[l.id]);
 
   async function handleUnlink(e: React.MouseEvent, linkId: string) {
     e.preventDefault();
@@ -39,14 +40,14 @@ export function Home() {
           </div>
         )}
 
-        {links.length > 0 && (
+        {links.length > 0 && !inbox.loading && (
           <div className="list-card">
-            {links.map((link, i) => (
+            {sorted.map((link, i) => (
               <DriverRow
                 key={link.id}
                 link={link}
-                last={i === links.length - 1}
-                unread={unread[link.id] ?? 0}
+                last={i === sorted.length - 1}
+                unread={inbox.unread[link.id] ?? 0}
                 onUnlink={(e) => handleUnlink(e, link.id)}
               />
             ))}

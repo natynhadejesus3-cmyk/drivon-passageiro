@@ -31,6 +31,23 @@ export async function getCurrentPosition(): Promise<LocationCoords> {
   return { lat: pos.coords.latitude, lng: pos.coords.longitude, accuracy: pos.coords.accuracy };
 }
 
+/**
+ * Acompanha a posição da própria pessoa enquanto o mapa está aberto (fica só no aparelho). A função devolvida TEM que
+ * ser chamada ao fechar, para desligar o GPS.
+ */
+export async function watchMyPosition(onFix: (c: LocationCoords) => void): Promise<() => void> {
+  if (Capacitor.isNativePlatform()) {
+    const perm = await Geolocation.requestPermissions({ permissions: ["location"] });
+    if (perm.location !== "granted" && perm.coarseLocation !== "granted") {
+      throw new Error("Permissão de localização negada");
+    }
+  }
+  const id = await Geolocation.watchPosition({ enableHighAccuracy: true, timeout: 15_000 }, (pos) => {
+    if (pos) onFix({ lat: pos.coords.latitude, lng: pos.coords.longitude, accuracy: pos.coords.accuracy });
+  });
+  return () => void Geolocation.clearWatch({ id });
+}
+
 type ReverseResult = {
   city?: string;
   state?: string;

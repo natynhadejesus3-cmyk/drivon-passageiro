@@ -30,6 +30,12 @@ export function unreadLabel(count: number): string {
   return count === 1 ? "Mensagem não lida" : `${count} mensagens não lidas`;
 }
 
+/** Lista de conversas: quem mandou ou recebeu mensagem por último fica no topo (sem mensagem, vale a data da conexão). */
+export function byLastActivity<T extends { created_at: string }>(list: T[], lastMessageAt: (item: T) => string | null | undefined): T[] {
+  const at = (x: T) => new Date(lastMessageAt(x) ?? x.created_at).getTime();
+  return [...list].sort((a, b) => at(b) - at(a));
+}
+
 /**
  * Chegou mensagem nova do OUTRO lado enquanto a conversa está aberta e à vista? Devolve o novo
  * conjunto de ids já vistos e se deve tocar o som. A primeira chamada (`seen` nulo) só "memoriza" o

@@ -10,7 +10,7 @@ import { DriverAvatar } from "../components/DriverAvatar";
 import { VehicleBadges } from "../components/VehicleBadges";
 import { useAuth } from "@/lib/auth-context";
 import { formatLastSeen, seenAgo } from "@/lib/format";
-import { useDriverProfile, useLink, useMessages } from "@/lib/hooks";
+import { useDriverProfile, useLink, useLiveDrivers, useMessages } from "@/lib/hooks";
 import { getCachedDriverName, markRead, sendMessage, type RideRequestDetails } from "@/lib/repository";
 import {
   resolveLocationContext,
@@ -220,6 +220,7 @@ export function Chat() {
   const { link, loading: linkLoading } = useLink(linkId);
   const { profile } = useDriverProfile(link?.driver_id);
   const { messages, loading: messagesLoading, refetch } = useMessages(linkId);
+  const live = useLiveDrivers(10_000).drivers.find((d) => d.link_id === linkId);
   // Som de mensagem nova do motorista (só com a conversa aberta e o app à vista; abrir a conversa não toca nada).
   useIncomingMessageSound(messages, "passenger", !messagesLoading, linkId);
   const [text, setText] = useState("");
@@ -499,6 +500,19 @@ export function Chat() {
           </div>
         </button>
       </header>
+
+      {live && (
+        <button
+          onClick={() => navigate(`/mapa/${linkId}`)}
+          className="flex items-center gap-2.5 bg-primary px-4 py-3 text-left text-[13px] font-bold text-primary-foreground"
+        >
+          <Navigation size={16} className="shrink-0" />
+          <span className="min-w-0 flex-1 truncate">
+            {live.arrived ? "Seu motorista chegou!" : `${driverName.split(" ")[0]} está vindo te buscar`}
+          </span>
+          <span className="shrink-0 rounded-full bg-black/20 px-3 py-1">Ver no mapa</span>
+        </button>
+      )}
 
       <div className="flex-1 space-y-2 overflow-y-auto px-4 py-4">
         {messages.length === 0 && (

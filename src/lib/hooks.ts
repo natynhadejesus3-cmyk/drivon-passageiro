@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState } from "react";
-import type { ChatMessage, DriverPassengerLink, DriverPublicProfile } from "@/integrations/supabase/types";
-import { getDriverPublicProfile, getLink, getLinks, getMessages, getRideRequests, getUnreadByLink, subscribeToChat, subscribeToInbox } from "./repository";
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { ChatMessage, DriverPassengerLink, DriverPublicProfile, LiveDriver } from "@/integrations/supabase/types";
+import { getDriverPublicProfile, getInboxState, getLink, getLinks, getLiveDrivers, getMessages, getRideRequests, subscribeToChat, subscribeToInbox, type InboxState } from "./repository";
 
 function useRefetchOnFocus(refetch: () => void) {
   useEffect(() => {
@@ -134,16 +134,19 @@ export function useRideRequests() {
 }
 
 /**
- * Mensagens não lidas por conversa (linkId -> quantidade), pra lista de motoristas mostrar
- * "Mensagem não lida". Atualiza na hora pelo tempo real, ao voltar pro app e, por garantia, a cada 15 s.
+ * Mensagens não lidas e hora da última mensagem de cada conversa, pra lista de motoristas mostrar "Mensagem não lida"
+ * e pôr no topo quem falou por último. Atualiza na hora pelo tempo real, ao voltar pro app e, por garantia, a cada
+ * 15 s. `loading` só até a primeira resposta (mesmo com erro), pra lista não trocar de ordem embaixo do dedo.
  */
-export function useUnreadByLink() {
-  const [unread, setUnread] = useState<Record<string, number>>({});
+export function useInbox() {
+  const [inbox, setInbox] = useState<InboxState>({ unread: {}, lastAt: {} });
+  const [loading, setLoading] = useState(true);
 
   const refetch = useCallback(() => {
-    getUnreadByLink()
-      .then(setUnread)
-      .catch((e) => console.error("[drivon] getUnreadByLink failed", e));
+    getInboxState()
+      .then(setInbox)
+      .catch((e) => console.error("[drivon] getInboxState failed", e))
+      .finally(() => setLoading(false));
   }, []);
 
   useEffect(refetch, [refetch]);
@@ -164,5 +167,40 @@ export function useUnreadByLink() {
 
   useRefetchOnFocus(refetch);
 
-  return unread;
+  return { ...inbox, loading };
+}
+
+/**
+ * Motorista vindo buscar, no mapa. Pergunta ao banco de `pollMs` em `pollMs` com o app à vista.
+ * shortcut: consulta repetida em vez de tempo real; trocar se houver centenas de passageiros com o mapa aberto juntos.
+ */
+export function useLiveDrivers(pollMs: number) {
+  const [state, setState] = useState<{ drivers: LiveDriver[]; loading: boolean; offline: boolean }>({
+    drivers: [],
+    loading: true,
+    offline: false,
+  });
+  const busy = useRef(false);
+
+  const refetch = useCallback(() => {
+    if (busy.current) return; // internet lenta: espera a resposta anterior em vez de embaralhar as posições
+    busy.current = true;
+    getLiveDrivers()
+      .then((drivers) => setState({ drivers, loading: false, offline: false }))
+      .catch(() => setState((s) => ({ ...s, loading: false, offline: true })))
+      .finally(() => {
+        busy.current = false;
+      });
+  }, []);
+
+  useEffect(refetch, [refetch]);
+  useEffect(() => {
+    const id = setInterval(() => {
+      if (document.visibilityState === "visible") refetch();
+    }, pollMs);
+    return () => clearInterval(id);
+  }, [pollMs, refetch]);
+  useRefetchOnFocus(refetch);
+
+  return state;
 }

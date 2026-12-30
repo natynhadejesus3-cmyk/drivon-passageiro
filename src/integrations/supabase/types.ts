@@ -60,6 +60,22 @@ export type DriverPublicProfile = {
   vehicle_types?: string[] | null;
 };
 
+/** Motorista que está vindo buscar o passageiro agora (função my_live_drivers, migration 20261229120000_live_location). */
+export type LiveDriver = {
+  /** O pedido de corrida (mensagem do chat) e a conversa dele. */
+  message_id: string;
+  link_id: string;
+  /** null = saiu, mas ainda não chegou nenhuma posição. */
+  lat: number | null;
+  lng: number | null;
+  heading: number | null;
+  seconds_ago: number | null;
+  arrived: boolean;
+  pickup_lat: number | null;
+  pickup_lng: number | null;
+  pickup_label: string | null;
+};
+
 /** Linha própria do passageiro — só ele mesmo lê/escreve (RLS auth.uid() = id). */
 export type PassengerProfile = {
   id: string;
@@ -148,6 +164,10 @@ export type Database = {
       driver_share_code: {
         Args: { p_driver_id: string };
         Returns: { pairing_code: string }[];
+      };
+      my_live_drivers: {
+        Args: Record<string, never>;
+        Returns: LiveDriver[];
       };
       // Página de convite avisa o banco que "alguém nesta rede abriu o convite X" (pode ser chamada sem login).
       record_invite_click: {
